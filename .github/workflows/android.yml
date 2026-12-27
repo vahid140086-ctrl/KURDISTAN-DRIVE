@@ -22,8 +22,6 @@ jobs:
 
       - name: Install Android SDK
         run: |
-          apt-get update
-          apt-get install -y wget unzip openjdk-17-jdk
           mkdir -p /usr/lib/android-sdk/cmdline-tools
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdtools.zip
           unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
