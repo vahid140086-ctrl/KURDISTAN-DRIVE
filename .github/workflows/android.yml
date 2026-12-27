@@ -11,46 +11,54 @@ jobs:
     container:
       image: barichello/godot-ci:4.3
 
+    env:
+      HOME: /root
+      ANDROID_HOME: /usr/lib/android-sdk
+      ANDROID_SDK_ROOT: /usr/lib/android-sdk
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /root/.android/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      - name: Setup Godot
+      - name: Verify Godot Templates
         run: |
-          mkdir -p /root/.config/godot
-          mkdir -p /root/.local/share/godot/export_templates
-          ls /root/.local/share/godot/export_templates/
+          echo "HOME=$HOME"
+          find /root/.local/share/godot/export_templates -maxdepth 3 -type f
+          test -f /root/.local/share/godot/export_templates/4.3.stable/android_debug.apk
+          test -f /root/.local/share/godot/export_templates/4.3.stable/android_release.apk
 
       - name: Install Android SDK
         run: |
-          export ANDROID_HOME=/usr/lib/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-
           yes | sdkmanager --sdk_root=$ANDROID_HOME --licenses
-
           yes | sdkmanager --sdk_root=$ANDROID_HOME \
             "platform-tools" \
             "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "cmdline-tools;latest"
+            "build-tools;34.0.0"
 
-          echo "===== INSTALLED BUILD TOOLS ====="
-          ls -la $ANDROID_HOME/build-tools/
-          echo "===== INSTALLED PLATFORMS ====="
-          ls -la $ANDROID_HOME/platforms/
-
-      - name: Configure Godot
+      - name: Configure Java and Keystore
         run: |
+          JAVA_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+          echo "Java path: $JAVA_PATH"
+          test -x "$JAVA_PATH/bin/java"
+
           mkdir -p /root/.config/godot
           mkdir -p /root/.android
 
-          printf '\nexport/android/android_sdk_path = "/usr/lib/android-sdk"\n' >> /root/.config/godot/editor_settings-4.3.tres
-          printf 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"\n' >> /root/.config/godot/editor_settings-4.3.tres
+          keytool -genkeypair -v \
+            -keystore /root/.android/debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
 
-          java -version
-          test -f /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+          printf 'export/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> /root/.config/godot/editor_settings-4.3.tres
+          printf 'export/android/java_sdk_path = "%s"\n' "$JAVA_PATH" >> /root/.config/godot/editor_settings-4.3.tres
 
       - name: Import Project
         run: |
@@ -62,6 +70,8 @@ jobs:
           godot --headless --verbose --path . \
             --export-debug "Android" \
             build/android/KurdistanDrive.apk
+
+          test -s build/android/KurdistanDrive.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
